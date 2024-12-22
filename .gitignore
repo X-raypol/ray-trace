@@ -91,6 +91,8 @@ ENV/
 # editor extensions
 *.*~
 *~
+.DS_Store
 
 run_results/*
 figures/*
+nb_proc/*
