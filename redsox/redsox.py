@@ -25,42 +25,51 @@ def euler2aff(*args, **kwargs):
     return transforms3d.affines.compose(np.zeros(3), mat, np.ones(3))
 
 
-conf = {'aper_z': 2900.,
-        'aper_rin': 165.,
-        'aper_rout': 223.,
-        'mirr_rout': 228,
-        'mirr_length': 300,
-        'f': 2500,
-        'inscat': 30. / 2.3545 * u.arcsec,
-        'perpscat': 10. / 2.3435 * u.arcsec,
-        'blazeang': 0.8 * u.degree,
-        'gratingzoom': [0.25, 15, 5],
-        'gratingframe': [0, 1.5, .5],
-        'grating_z_bracket': [1e3, 2.5e3],
-        'd': 2e-4,
-        'rotchan': {'1': np.eye(4),
-                    '2': euler2aff(np.pi * 2 / 3, 0, 0, 'szyz'),
-                    '3': euler2aff(-np.pi * 2 / 3, 0, 0, 'szyz')},
-        'grat_id_offset': {'1': 1000, '2': 2000, '3': 3000},
-        'beta_lim': np.deg2rad([3.5, 5.05]),
-        'grating_ypos': [50, 220],
-        'ML': {'mirrorfile': 'ml_refl_2019_CrScOnly_width.txt',
-               'zoom': [0.25, 25., 5.],
-               'pos': [44.55, 0, 0],
-               # D(x) = 0.88 Ang/mm * x (in mm) + 26 Ang,
-               # x is measured from the short wavelength end of the mirror.
-               # In marxs x is measured from the center, and the center is
-               # 44.55 from the focal point
-               'lateral_gradient': 8.8e-8,  # Ang/mm converted to unitless
-               'spacing_at_center': 0.88 * 44.55 * 1E-7,
-               },
-        'pixsize': 0.024,
-        'detsize0': [2048, 1024],
-        'detsize123': [2048, 1024],
-        'det0pos': [0, 0, -15],
-        'det1pos': [44.55, 25, 0],
-        'bend': 1664,
-        }
+conf = {
+    "aper_z": 2900.0,
+    "aper_rin": 165.0,
+    "aper_rout": 223.0,
+    "mirr_rout": 228,
+    "mirr_length": 300,
+    "f": 2500,
+    "inscat": 30.0 / 2.3545 * u.arcsec,
+    "perpscat": 10.0 / 2.3435 * u.arcsec,
+    "blazeang": 0.8 * u.degree,
+    "gratingzoom": [0.25, 36.0 / 2, 8.75 / 2.0],
+    "gratingframe": [0, 1.0, 1.0],
+    "grating_z_bracket": [1e3, 2.5e3],
+    "d": 2e-4,
+    "rotchan": {
+        "1": np.eye(4),
+        "2": euler2aff(np.pi * 2 / 3, 0, 0, "szyz"),
+        "3": euler2aff(-np.pi * 2 / 3, 0, 0, "szyz"),
+    },
+    "grat_id_offset": {"1": 1000, "2": 2000, "3": 3000},
+    "beta_lim": np.deg2rad([3.5, 5.05]),
+    "grating_ypos": [50, 220],
+    "ML": {
+        "mirrorfile": "ml_refl_2019_CrScOnly_width.txt",
+        "zoom": [0.25, 25.0, 5.0],
+        "pos": [44.55, 0, 0],
+        # D(x) = 0.88 Ang/mm * x (in mm) + 26 Ang,
+        # x is measured from the short wavelength end of the mirror.
+        # In marxs x is measured from the center, and the center is
+        # 44.55 from the focal point
+        "lateral_gradient": 8.8e-8,  # Ang/mm converted to unitless
+        "spacing_at_center": 0.88 * 44.55 * 1e-7,
+    },
+    "pixsize": 0.016,
+    "detsize0": [1632, 1608],
+    "detsize123": [1632, 1608],
+    "det0pos": [0, 0, -15],
+    "det1pos": [
+        44.55,
+        15,
+        0,
+    ],  # check offset from ml mirror (opt axis), # check location with Ace
+    "bend": 1664,
+    # Filters are defined directly in the detector class
+}
 
 
 refl_theory = {'period': np.array([24., 35., 53]),
@@ -214,24 +223,34 @@ class Detectors(simulator.Parallel):
     elem_class = optics.FlatDetector
 
     def filterqe(self):
-        #al = Table.read('../inputdata/aluminium_transmission_50nm.txt',
-        #                format='ascii.no_header',
-        #                data_start=2, names=['energy', 'transmission'])
+        al = Table.read(
+            "../inputdata/aluminium_transmission_50nm.txt",
+            format="ascii.no_header",
+            data_start=2,
+            names=["energy", "transmission"],
+        )
+        poly = Table.read(
+            "../inputdata/polyimide_transmission_50nm.txt",
+            format="ascii.no_header",
+            data_start=2,
+            names=["energy", "transmission"],
+        )
 
         # Want to keep function signature intact
-        al = None
+        # al = None
 
         qe = Table.read('../inputdata/xgs_bi_ccdqe.dat',
                         format='ascii.no_header',
                         data_start=4,
                         names=['energy', 'qe', 'temp1', 'temp2'])
         qe['energy'] = 1e-3 * qe['energy']  # eV to keV
-        #al['energy'] = 1e-3 * al['energy']  # eV to keV
+        al["energy"] = 1e-3 * al["energy"]  # eV to keV
+        poly["energy"] = 1e-3 * poly["energy"]  # eV to keV
 
-        return al, qe
+        return poly, al, qe
 
     def __init__(self, channels, conf):
-        al, qe = self.filterqe()
+        poly, al, qe = self.filterqe()
 
         detkwargs = {'pixsize': conf['pixsize']}
         detzoom0 = np.array([1, conf['pixsize'] * conf['detsize0'][0] / 2,
@@ -239,7 +258,7 @@ class Detectors(simulator.Parallel):
         detzoom = np.array([1, conf['pixsize'] * conf['detsize123'][0] / 2,
                             conf['pixsize'] * conf['detsize123'][1] / 2])
         # rotate by 45 deg
-        rot = transforms3d.euler.euler2mat(0, 0, 0, 'sxyz')
+        rot = transforms3d.euler.euler2mat(np.pi / 4, 0, 0, "sxyz")
 
         # flip to x-z plane
         flip = np.array([[0, 1, 0], [1, 0, 0], [0, 0, -1]])
@@ -253,18 +272,31 @@ class Detectors(simulator.Parallel):
                                                    detzoom)
         for chan in channels:
             detposlist.append(np.dot(conf['rotchan'][chan], det_channel))
-        ccd_args = {'elements': (self.elem_class,
-        #                        optics.EnergyFilter,
-                                 optics.EnergyFilter),
-                    'keywords': (detkwargs,
-        #                            {'filterfunc': interp1d(al['energy'],
-        #                                                    al['transmission']),
-        #                             'name': 'aluminium filter'},
-                                 {'filterfunc': interp1d(qe['energy'],
-                                                         qe['qe']),
-                                  'name': 'CCD QE'},
-                                 ),
-                    }
+        ccd_args = {
+            "elements": (
+                self.elem_class,
+                optics.EnergyFilter,
+                optics.EnergyFilter,
+                optics.EnergyFilter,
+                optics.EnergyFilter,
+            ),
+            "keywords": (
+                detkwargs,
+                {
+                    "filterfunc": interp1d(poly["energy"], poly["transmission"]),
+                    "name": "polyamide membrane",
+                },
+                {
+                    "filterfunc": interp1d(al["energy"], al["transmission"]),
+                    "name": "aluminium filter",
+                },
+                {
+                    "filterfunc": lambda x: np.ones_like(x) * 0.95,
+                    "name": "filter support mesh",
+                },
+                {"filterfunc": interp1d(qe["energy"], qe["qe"]), "name": "CCD QE"},
+            ),
+        }
         super().__init__(elem_class=optics.FlatStack, elem_pos=detposlist,
                          elem_args=ccd_args, id_col='CCD_ID')
 
@@ -385,15 +417,44 @@ def reformat_errorbudget(budget, globalfac=0.8):
 
 
 align_requirement_moritz = [
-    #[SimpleMirror, 'mirror', [.1*u.mm, .1*u.mm, 5*u.mm, .5*u.degree, .5*u.degree, 10*u.degree],
+    # [SimpleMirror, 'mirror', [.1*u.mm, .1*u.mm, 5*u.mm, .5*u.degree, .5*u.degree, 10*u.degree],
     # None, 'Mirror with respect to its center of mass'],
-    [GratingGrid, 'global', [1*u.mm, 1*u.mm, 1*u.mm, .1*u.degree, .1*u.degree, 1*u.degree],
-     None, 'Grating petal to structure'],
-    [GratingGrid, 'individual', [.5*u.mm, .5*u.mm, .5*u.mm, .1*u.degree, .1*u.degree, 1*u.degree],
-     None, 'CAT grating to petal'],
-    [MLMirrors, 'global', [.1*u.mm, .2*u.mm, 1*u.mm, .25*u.degree, .25*u.degree, 1*u.degree],
-     None, 'ML mirror'],
-    #[Detectors, 'global', [2*u.mm, 2*u.mm, 2*u.mm, 5*u.degree, 5*u.degree, 5*u.degree],
+    [
+        GratingGrid,
+        "global",
+        [1 * u.mm, 1 * u.mm, 1 * u.mm, 0.1 * u.degree, 0.1 * u.degree, 1 * u.degree],
+        None,
+        "Grating petal to structure",
+    ],
+    [
+        GratingGrid,
+        "individual",
+        [
+            0.5 * u.mm,
+            0.5 * u.mm,
+            0.5 * u.mm,
+            0.1 * u.degree,
+            0.1 * u.degree,
+            1 * u.degree,
+        ],
+        None,
+        "CAT grating to petal",
+    ],
+    [
+        MLMirrors,
+        "global",
+        [
+            0.1 * u.mm,
+            2 * u.mm,
+            1 * u.mm,
+            0.25 * u.degree,
+            0.25 * u.degree,
+            1 * u.degree,
+        ],
+        None,
+        "ML mirror",
+    ],
+    # [Detectors, 'global', [2*u.mm, 2*u.mm, 2*u.mm, 5*u.degree, 5*u.degree, 5*u.degree],
     # None, 'individual CAT to window'],
 ]
 

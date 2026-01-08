@@ -21,6 +21,11 @@ shell  r_out r_int r_in theta
 3 212.629 206.451 187.910 1.180
 4 204.875 198.922 181.055 1.137
 5 197.346 191.612 174.399 1.096
+'''
+
+# We currently only plan with 5 shells, but keep the numbers below
+# if we go back to it later.
+'''
 6 190.036 184.515 167.937 1.055
 7 182.939 177.624 161.663 1.016
 8 176.048 170.933 155.571 0.978

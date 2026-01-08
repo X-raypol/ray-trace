@@ -1,9 +1,6 @@
 from transforms3d import affines, euler
 from marxs.design.tolerancing import WigglePlotter
-from astropy.table import Table
-import astropy.units as u
 import numpy as np
-from astropy import coordinates
 from . import xyz2zxy
 
 

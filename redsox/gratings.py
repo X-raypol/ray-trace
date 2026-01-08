@@ -14,9 +14,10 @@ from transforms3d.axangles import axangle2mat
 
 from . import inputpath
 
-globalorderselector = InterpolateEfficiencyTable(Table.read(os.path.join(inputpath,
-                                                              'efficiency.csv'),
-                                                            format='ascii.ecsv'))
+efficiency_tab = Table.read(
+    os.path.join(inputpath, "efficiency.csv"), format="ascii.ecsv"
+)
+globalorderselector = InterpolateEfficiencyTable(efficiency_tab)
 
 # Fix color index coloring and activate in redsox again
 

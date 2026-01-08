@@ -1,4 +1,6 @@
 ### Missing: Offset pointing
+# 31.5, 45, 67
+
 
 import os
 import argparse
@@ -17,6 +19,8 @@ from marxs.design.tolerancing import (wiggle, moveglobal, moveindividual,
                                       generate_6d_wigglelist,
                                       run_tolerances_for_energies2,
                                       oneormoreelements)
+from marxs.missions.mitsnl.catgrating import NonParallelCATGrating
+import marxs.missions.mitsnl.tolerances as tol
 from marxs import optics
 from marxs.source import JitterPointing, PointSource
 
@@ -73,11 +77,11 @@ class Instrum(PerfectInstrum):
 
 
 def polfuncinthirds(time, energy):
-    '''devide photon lists into thirds:
+    """divide photon lists into thirds:
     first part is random orientation for calculate aeff,
     second part is angle 0, third part is angle 90 deg
     The second and third part are used to get the modulation.
-    '''
+    """
     n = len(time)
     pol = np.random.uniform(0, 2 * np.pi, n) * u.rad
     pol[n // 3: (n // 3) * 2] = 0 * u.rad
@@ -159,26 +163,98 @@ elif args.mission == 'redsox':
     wave = [35, 50, 65] * u.Angstrom
     orders = ['all', 0, -1, -2]
 
-    runs = {'jitter': (JitterPointing, varyattribute,
-                       [{'jitter': j} for j in np.array([0., 2., 3.5, 5., 8.,  10., 20., 30., 45.]) * u.arcmin]),
-            'scatter': (optics.scatter.RadialMirrorScatter, varyattribute,
-                        [{'inplanescatter': a, 'perpplanescatter':b} for a, b in scatter]),
-            'CAT_global': (gratings.GratingGrid, moveglobal, changeglobal),
-            'CAT_individual': (gratings.GratingGrid, wiggle, changeindividual),
-            'CAT_period': (optics.CATGrating, varyperiod,
-                           [{'period_mean': 0.0002, 'period_sigma': s} for s in np.logspace(-6, -2, 13) * 0.0002]),
-            'LGML_global': (mlmirrors.LGMLMirror, moveelem, changeglobal),
-            'LGML_gradient': (mlmirrors.LGMLMirror, varyattribute,
-                              [{'lateral_gradient': s} for s in  lgmlfactors * 1.6e-7]),
-            # Changing the value in the center is equivalent to moving the mirror along
-            # the long axis, so no need to simulate that as a separate step.
-            'detector_global': (mission_redsox.Detectors, moveglobal, changeglobal),
-            'offset_point': (JitterPointing, varyattribute, racoos + deccoos),
-            # 'CAT_bending': (CATGrating)  -- still missing --
-            # Here: Aperture is held constant, assuming that mirrors move behind structure and into shade of
-            # pre-collimators.
-            'Mirrors_global': (mission_redsox.SimpleMirror, moveelem, changeglobal),
-            }
+    runs = {
+        "jitter": (
+            JitterPointing,
+            varyattribute,
+            [
+                {"jitter": j}
+                for j in np.array([0.0, 0.2, 0.5, 1, 2.0, 3.5, 5.0, 8.0, 10.0])
+                * u.arcmin
+            ],
+        ),
+        "scatter": (
+            optics.scatter.RadialMirrorScatter,
+            varyattribute,
+            [{"inplanescatter": a, "perpplanescatter": b} for a, b in scatter],
+        ),
+        "CAT_global": (gratings.GratingGrid, moveglobal, changeglobal),
+        "CAT_individual": (gratings.GratingGrid, wiggle, changeindividual),
+        "CAT_period": (
+            NonParallelCATGrating,
+            varyperiod,
+            [
+                {"period_mean": 0.0002, "period_sigma": s}
+                for s in np.logspace(-6, -2, 13) * 0.0002
+            ],
+        ),
+        "CAT_flatness": (
+            NonParallelCATGrating,
+            varyattribute,
+            [
+                {
+                    "order_selector": tol.OrderSelectorWavy(
+                        wavysigma=s, tab=gratings.efficiency_tab
+                    )
+                }
+                for s in np.deg2rad([0.0, 0.1, 0.2, 0.4, 0.6, 0.8, 1.0])
+            ],
+        ),
+        "CAT_buckling": (
+            NonParallelCATGrating,
+            varyattribute,
+            [
+                {
+                    "order_selector": tol.OrderSelectorTopHat(
+                        tophatwidth=s, tab=gratings.efficiency_tab
+                    )
+                }
+                for s in np.deg2rad([0.0, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5])
+            ],
+        ),
+        "blazegradient": (
+            NonParallelCATGrating,
+            varyattribute,
+            [
+                {"d_blaze_mm": s}
+                for s in np.deg2rad(
+                    np.array(
+                        [
+                            -2,
+                            -1.5,
+                            -1,
+                            -0.5,
+                            -0.17,
+                            0.0,
+                            0.17,
+                            0.5,
+                            1.0,
+                            1.5,
+                            2.0,
+                        ]
+                    )
+                    # Gratings are bend, so local coordiantes are in rad, not mm
+                    # thus scale with radius of the cylinder
+                    * mission_redsox.conf["bend"]
+                    / 30
+                )
+            ],
+        ),
+        "LGML_global": (mlmirrors.LGMLMirror, moveelem, changeglobal),
+        "LGML_gradient": (
+            mlmirrors.LGMLMirror,
+            varyattribute,
+            [{"lateral_gradient": s} for s in lgmlfactors * 1.6e-7],
+        ),
+        # Changing the value in the center is equivalent to moving the mirror along
+        # the long axis, so no need to simulate that as a separate step.
+        "detector_global": (mission_redsox.Detectors, moveglobal, changeglobal),
+        "offset_point": (JitterPointing, varyattribute, racoos + deccoos),
+        # 'CAT_bending': (CATGrating)  -- still missing --
+        # Here: Aperture is held constant, assuming that mirrors move behind structure and into shade of
+        # pre-collimators.
+        "Mirrors_global": (mission_redsox.SimpleMirror, moveelem, changeglobal),
+    }
 
 energies = wave.to(u.keV, equivalencies=u.spectral())
 
@@ -197,8 +273,10 @@ preparefunc (optional) : function
 if args.scenario is None:
     scenarios = runs.keys()
 else:
-    scenarios = args.scenario[0]
+    scenarios = args.scenario
 
+if args.exclude is not None:
+    scenarios = [e for e in scenarios if e not in args.exclude]
 
 print('Running the following scenarios:', scenarios)
 
@@ -212,6 +290,18 @@ for outfile in scenarios:
                                        analyzer,
                                        t_source=3 * args.n_photons * u.s)
     outfull = outpath + outfile + '.fits'
+
+    # For column with dtype object
+    # This happens only when the input is the orderselector, so we can special
+    # special case that here
+    if "order_selector" in tab.colnames:
+        o0 = tab["order_selector"][0]
+        if hasattr(o0, "sigma"):
+            tab["sigma"] = [o.sigma for o in tab["order_selector"]]
+        elif hasattr(o0, "tophatwidth"):
+            tab["tophatwidth"] = [o.tophatwidth for o in tab["order_selector"]]
+        tab.remove_column("order_selector")
+
     tab.write(outfull, overwrite=True)
     print('Writing {}'.format(outfull))
 
