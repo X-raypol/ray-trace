@@ -1,10 +1,10 @@
 '''This module collects utilities for the RedSpx notebooks.'''
-import sys
-import subprocess
-import re
 import logging
+import re
+import subprocess
+import sys
 
-from IPython.display import display, Markdown
+from IPython.display import Markdown, display
 
 __all__ = ['display_header']
 
@@ -20,20 +20,21 @@ reexp = re.compile(r"(?P<version>[\d.dev]+[\d]+)[+]?(g(?P<gittag>\w+))?[.]?(d(?P
 
 def parse_git_scm_version(version):
     ver = reexp.match(version)
+    assert ver is not None, "Version string does not match expected format"
     v = ver.group('version')
-    if not ver.group('gittag') is None:
+    if ver.group("gittag") is not None:
         v += ' (commit hash: ' + ver.group('gittag') + ')'
-    if not ver.group('dirtydate') is None:
+    if ver.group("dirtydate") is not None:
         v += ' (Date of dirty version: ' + ver.group('dirtydate') + ')'
     return v
 
 
 def get_marxs_status():
     try:
-        import marxs.version as mvers
+        from marxs import __version__
     except ImportError:
         return 'MARXS cannot be imported. No version information is available.'
-    return 'MARXS ray-trace code version ' + parse_git_scm_version(mvers.version)
+    return "MARXS ray-trace code version " + parse_git_scm_version(__version__)
 
 
 def get_nb_status(filename):
@@ -46,16 +47,16 @@ def get_nb_status(filename):
         No versioning information can be displayed.'''
 
     if len(gitlog) == 0:
-        return '''file: {} not found in repository (path missing or new file not yet committed?).
-        No versioning information can be displayed.'''.format(filename)
+        return f"""file: {filename} not found in repository (path missing or new file not yet committed?).
+        No versioning information can be displayed."""
     else:
         gitlog = gitlog.split('\n')
-        out = '''Last revision in version control:
+        out = f"""Last revision in version control:
 
-- {1}
-- {0}
-- {2}
-'''.format(gitlog[0], gitlog[1], gitlog[2])
+- {gitlog[0]}
+- {gitlog[1]}
+- {gitlog[2]}
+"""
         modifiedfiles = subprocess.check_output(['git', 'ls-files', '-m'])
         modifiedfiles = modifiedfiles.decode(sys.stdout.encoding)
         if filename in modifiedfiles:

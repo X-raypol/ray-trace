@@ -46,3 +46,5 @@ def test_total_refl_probability():
                      orientation=euler2mat(-np.pi / 4, 0, 0, 'syxz'))
 
     photons = mir(photons)
+
+    ## There is no assert statement here. What is this test testing?

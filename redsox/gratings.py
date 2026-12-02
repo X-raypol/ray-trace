@@ -1,23 +1,13 @@
-import os
 from warnings import warn
 
-import numpy as np
-from scipy import optimize
 import astropy.units as u
-from astropy.table import Table
+import numpy as np
+from marxs.design.bendgratings import bend_gratings
+from marxs.missions.mitsnl.catgrating import CATL1L2Stack
 from marxs.optics import OpticalElement
 from marxs.simulator import ParallelCalculated
-from marxs.missions.mitsnl.catgrating import (CATL1L2Stack,
-                                              InterpolateEfficiencyTable)
-from marxs.design.bendgratings import bend_gratings
+from scipy import optimize
 from transforms3d.axangles import axangle2mat
-
-from . import inputpath
-
-efficiency_tab = Table.read(
-    os.path.join(inputpath, "efficiency.csv"), format="ascii.ecsv"
-)
-globalorderselector = InterpolateEfficiencyTable(efficiency_tab)
 
 # Fix color index coloring and activate in redsox again
 
@@ -42,7 +32,6 @@ class ColoringGrating(CATL1L2Stack):
 class GratingGrid(ParallelCalculated, OpticalElement):
     id_col = 'facet'
     elem_class = CATL1L2Stack
-    order_selector = globalorderselector
 
     def __init__(self, channel, conf, y_in, **kwargs):
         self.G = conf['ML']['lateral_gradient']
@@ -56,13 +45,15 @@ class GratingGrid(ParallelCalculated, OpticalElement):
         self.channel = channel
         self.y_in = y_in
         kwargs['elem_class'] = self.elem_class
-        kwargs['elem_args'] = {'d': conf['d'],
-                               'order_selector': self.order_selector,
-                               'zoom': conf['gratingzoom'],
-                               'orientation': np.dot(axangle2mat([1, 0, 0], np.pi / 2),
-                                                     blazemat(conf['blazeang'])),
-                               #'color_index': kwargs.pop('color_index'),
-                               }
+        kwargs["elem_args"] = {
+            "d": conf["d"],
+            "order_selector": conf["order_selector"],
+            "zoom": conf["gratingzoom"],
+            "orientation": np.dot(
+                axangle2mat([1, 0, 0], np.pi / 2), blazemat(conf["blazeang"])
+            ),
+            #'color_index': kwargs.pop('color_index'),
+        }
         self.mirrorpos = {'f': conf['f'],
                           'r_in': conf['aper_rin'],
                           'r_out': conf['mirr_rout'],
@@ -75,7 +66,13 @@ class GratingGrid(ParallelCalculated, OpticalElement):
         # Keywords that help position the gratings
 
     def elem_rg(self, gamma, beta):
-        return self.conf['d']/(np.sqrt(2) * self.G * np.sin(gamma)**3 * (np.sin(beta) + np.cos(beta)))
+        return self.conf["d"] / (
+            self.conf["design_diffraction_order"]
+            * np.sqrt(2)
+            * self.G
+            * np.sin(gamma) ** 3
+            * (np.sin(beta) + np.cos(beta))
+        )
 
     def xyz_from_gammabeta(self, gamma, beta):
         rg = self.elem_rg(gamma, beta)
@@ -83,7 +80,7 @@ class GratingGrid(ParallelCalculated, OpticalElement):
 
     @staticmethod
     def cart2sph(x, y, z):
-        '''convert cartesian to spherical coordiantes'''
+        """convert cartesian to spherical coordinates"""
         hyz = np.hypot(y, z)
         beta = np.arctan2(y, z)
         gamma = np.arctan2(hyz, x)
@@ -100,7 +97,7 @@ class GratingGrid(ParallelCalculated, OpticalElement):
         return sol.root
 
     def elempos(self):
-        '''This elempos makes a regular grid, very similar to Mark Egan's design.'''
+        """This elempos makes a regular grid, very similar to the engineering design."""
         dx = 2 * self.conf['gratingzoom'][1] + 2 * self.conf['gratingframe'][1]
         dy = 2 * self.conf['gratingzoom'][2] + 2 * self.conf['gratingframe'][2]
         x = np.arange(dx / 2, 100, dx)

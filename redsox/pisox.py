@@ -4,6 +4,7 @@ import numpy as np
 from scipy.interpolate import interp1d
 import astropy.units as u
 from astropy.table import Table
+from astropy.utils.data import get_pkg_data_filename
 from numpy.core.umath_tests import inner1d
 
 
@@ -17,7 +18,7 @@ from transforms3d.euler import euler2mat, mat2euler
 from .redsox import CATGratings, euler2aff
 from .gratings import GratingGrid
 from .mlmirrors import LGMLMirror
-from . import inputpath, xyz2zxy
+from . import xyz2zxy
 
 
 conf = {'aper_z': 1400.,
@@ -127,14 +128,14 @@ def mirr_shell_table(tel_length, mirr_length, shell_thick, r_out, n_shells):
 
 
 class PiLens(optics.PerfectLens):
-    '''Approxiation for an effective lens
+    """Approximation for an effective lens
 
     The lens wraps around 2 pi. The fact that only a fraction of the circle
     is actually covered with mirrors is dealt with in
     `specific_process_photons`. This class is "effective" in the sense that it
     does not model the 3D structure of the mirror, but approximates them
     reflection we expect.
-    '''
+    """
     def __init__(self, conf, **kwargs):
         self.shells = mirr_shell_table(conf['f'], conf['mirr_length'],
                                        conf['shell_thick'], conf['mirr_rout'],
@@ -189,9 +190,12 @@ class SimpleMirror(optics.FlatStack):
 
     def refl(self):
         '''Read Ni reflectivity'''
-        self.refl = Table.read(os.path.join(inputpath, 'ni_refl_1deg.txt'),
-                               format='ascii.no_header', data_start=2,
-                               names=['energy', 'refl'])
+        self.refl = Table.read(
+            get_pkg_data_filename("inputdata/ni_refl_1deg.txt"),
+            format="ascii.no_header",
+            data_start=2,
+            names=["energy", "refl"],
+        )
         self.refl['energy'] *= 1e-3  # convert eV to keV
         return self.refl
 
@@ -277,18 +281,26 @@ class Detectors(simulator.Parallel):
 
     def __init__(self, conf):
         # 50 mn directly depositied on CCD + 30 nm on contamination filter
-        al = Table.read('../inputdata/aluminium_transmission_80nm.txt',
-                        format='ascii.no_header',
-                        data_start=2, names=['energy', 'transmission'])
+        al = Table.read(
+            get_pkg_data_filename("inputdata/aluminium_transmission_80nm.txt"),
+            format="ascii.no_header",
+            data_start=2,
+            names=["energy", "transmission"],
+        )
         # 100 nm contamination filter
-        poly = Table.read('../inputdata/polyimide_transmission.txt',
-                          format='ascii.no_header',
-                          data_start=2, names=['energy', 'transmission'])
+        poly = Table.read(
+            get_pkg_data_filename("inputdata/polyimide_transmission.txt"),
+            format="ascii.no_header",
+            data_start=2,
+            names=["energy", "transmission"],
+        )
         #qe = Table.read('../inputdata/qe.csv', format='ascii.ecsv')
-        qe = Table.read('../inputdata/xgs_bi_ccdqe.dat',
-                        format='ascii.no_header',
-                        data_start=4,
-                        names=['energy', 'qe', 'temp1', 'temp2'])
+        qe = Table.read(
+            get_pkg_data_filename("inputdata/xgs_bi_ccdqe.dat"),
+            format="ascii.no_header",
+            data_start=4,
+            names=["energy", "qe", "temp1", "temp2"],
+        )
         qe['energy'] = 1e-3 * qe['energy']  # eV to keV
 
         al['energy'] = 1e-3 * al['energy']  # eV to keV
@@ -377,7 +389,7 @@ class PerfectPisox(simulator.Sequence):
                                   c['zoom'])
             pos = affpihalf @ pos
             mls.append(conf['rotchan'][chan] @ pos)
-        lgml_args = {'datafile': os.path.join(inputpath, c['mirrorfile']),
+        lgml_args = {'datafile': get_pkg_data_filename("inputdata/" + c['mirrorfile'])),
                      'lateral_gradient': c['lateral_gradient'],
                      'spacing_at_center': c['spacing_at_center'],
                      'refl_theory': refl_theory}

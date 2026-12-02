@@ -1,28 +1,33 @@
-import os
 import copy
+import os
+
+import astropy.units as u
+import marxs
+import marxs.design.tolerancing as tol
 import numpy as np
-from scipy.interpolate import interp1d
-from transforms3d.euler import euler2mat
 import transforms3d
 from astropy.table import Table
-import astropy.units as u
-
-import marxs
+from astropy.utils.data import get_pkg_data_filename
 from marxs import optics, simulator
-import marxs.design.tolerancing as tol
+from marxs.missions.mitsnl.catgrating import InterpolateEfficiencyTable, catsupportbars
+from scipy.interpolate import interp1d
+from transforms3d.euler import euler2mat
 
-from marxs.missions.mitsnl.catgrating import catsupportbars
+from . import xyz2zxy
 from .gratings import GratingGrid
+from .mirror import MultiShellAperture
 from .mlmirrors import LGMLMirror
 from .tolerances import MirrorMover
-from .mirror import MultiShellAperture
-
-from . import inputpath, xyz2zxy
 
 
 def euler2aff(*args, **kwargs):
     mat = euler2mat(*args, **kwargs)
     return transforms3d.affines.compose(np.zeros(3), mat, np.ones(3))
+
+
+efficiency_tab = Table.read(
+    get_pkg_data_filename("inputdata/efficiency.csv"), format="ascii.ecsv"
+)
 
 
 conf = {
@@ -35,10 +40,12 @@ conf = {
     "inscat": 30.0 / 2.3545 * u.arcsec,
     "perpscat": 10.0 / 2.3435 * u.arcsec,
     "blazeang": 0.8 * u.degree,
+    "design_diffraction_order": 1,
     "gratingzoom": [0.25, 36.0 / 2, 8.75 / 2.0],
     "gratingframe": [0, 1.0, 1.0],
     "grating_z_bracket": [1e3, 2.5e3],
     "d": 2e-4,
+    "order_selector": InterpolateEfficiencyTable(efficiency_tab),
     "rotchan": {
         "1": np.eye(4),
         "2": euler2aff(np.pi * 2 / 3, 0, 0, "szyz"),
@@ -66,7 +73,7 @@ conf = {
         44.55,
         15,
         0,
-    ],  # check offset from ml mirror (opt axis), # check location with Ace
+    ],  # check offset from ml mirror (opt axis), # check location
     "bend": 1664,
     # Filters are defined directly in the detector class
 }
@@ -118,31 +125,41 @@ class SimpleMirror(optics.FlatStack):
 
     def refl(self):
         '''Read Ni reflectivity'''
-        self.refl = Table.read(os.path.join(inputpath, 'ni_refl_1deg.txt'),
-                               format='ascii.no_header', data_start=2,
-                               names=['energy', 'refl'])
+        self.refl = Table.read(
+            get_pkg_data_filename("inputdata/ni_refl_1deg.txt"),
+            format="ascii.no_header",
+            data_start=2,
+            names=["energy", "refl"],
+        )
         self.refl['energy'] *= 1e-3  # convert eV to keV
         return self.refl
 
     def __init__(self, channels, conf):
         refl = self.refl()
-        kwords = [{'focallength': conf['f']},
-                  {'inplanescatter': conf['inscat'],
-                   'perpplanescatter': conf['perpscat']},
-                  {'filterfunc': interp1d(refl['energy'], refl['refl']**2),
-                   'name': 'double Ni reflectivity'},
-                  {'filterfunc': lambda x: np.ones_like(x) * self.spider_fraction,
-                   'name': 'support spider'}]
-        super(SimpleMirror, self).__init__(orientation=xyz2zxy[:3, :3],
-                                           position=[0, 0, conf['f']],
-                                           zoom=[conf['mirr_length'],
-                                                 conf['mirr_rout'],
-                                                 conf['mirr_rout']],
-                                           elements=[optics.PerfectLens,
-                                                     optics.RadialMirrorScatter,
-                                                     optics.EnergyFilter,
-                                                     optics.EnergyFilter],
-                                           keywords=kwords)
+        kwords = [
+            {"focallength": conf["f"]},
+            {"inplanescatter": conf["inscat"], "perpplanescatter": conf["perpscat"]},
+            {
+                "filterfunc": interp1d(refl["energy"], refl["refl"] ** 2),
+                "name": "double Ni reflectivity",
+            },
+            {
+                "filterfunc": lambda x: np.ones_like(x) * self.spider_fraction,
+                "name": "support spider",
+            },
+        ]
+        super().__init__(
+            orientation=xyz2zxy[:3, :3],
+            position=[0, 0, conf["f"]],
+            zoom=[conf["mirr_length"], conf["mirr_rout"], conf["mirr_rout"]],
+            elements=[
+                optics.PerfectLens,
+                optics.RadialMirrorScatter,
+                optics.EnergyFilter,
+                optics.EnergyFilter,
+            ],
+            keywords=kwords,
+        )
 
 
 def read_grating_coords():
@@ -208,7 +225,7 @@ class MLMirrors(simulator.Parallel):
         for chan in channels:
             lgmlpos.append(np.dot(conf['rotchan'][chan], lgmlpos1))
 
-        datafile = os.path.join(inputpath, c['mirrorfile'])
+        datafile = get_pkg_data_filename("inputdata/" + c["mirrorfile"])
         super(MLMirrors, self).__init__(elem_class=self.elem_class,
                                         elem_pos=lgmlpos,
                                         elem_args={'datafile': datafile,
@@ -224,13 +241,13 @@ class Detectors(simulator.Parallel):
 
     def filterqe(self):
         al = Table.read(
-            "../inputdata/aluminium_transmission_50nm.txt",
+            get_pkg_data_filename("inputdata/aluminium_transmission_50nm.txt"),
             format="ascii.no_header",
             data_start=2,
             names=["energy", "transmission"],
         )
         poly = Table.read(
-            "../inputdata/polyimide_transmission_50nm.txt",
+            get_pkg_data_filename("inputdata/polyimide_transmission_50nm.txt"),
             format="ascii.no_header",
             data_start=2,
             names=["energy", "transmission"],
@@ -239,10 +256,12 @@ class Detectors(simulator.Parallel):
         # Want to keep function signature intact
         # al = None
 
-        qe = Table.read('../inputdata/xgs_bi_ccdqe.dat',
-                        format='ascii.no_header',
-                        data_start=4,
-                        names=['energy', 'qe', 'temp1', 'temp2'])
+        qe = Table.read(
+            get_pkg_data_filename("inputdata/xgs_bi_ccdqe.dat"),
+            format="ascii.no_header",
+            data_start=4,
+            names=["energy", "qe", "temp1", "temp2"],
+        )
         qe['energy'] = 1e-3 * qe['energy']  # eV to keV
         al["energy"] = 1e-3 * al["energy"]  # eV to keV
         poly["energy"] = 1e-3 * poly["energy"]  # eV to keV
